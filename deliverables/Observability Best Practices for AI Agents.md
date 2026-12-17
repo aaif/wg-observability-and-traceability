@@ -72,6 +72,8 @@ The following terms are used throughout this document.
 
 - **Agent:** A software component that selects or performs actions toward a goal, potentially using models, tools, external context, or other agents.
 - **Agent run:** An identifiable execution of an agent in response to a request, task, trigger, or delegated assignment.
+- **Turn:** The work an agent performs in response to one external trigger, such as a prompt, until it finishes responding or waits for further input.
+- **Step:** In this document, one agent operation within a turn, such as a model call, a tool call, or sending a response. Other formats use the term at a different granularity. For example, draft ATIF v2 can group tool actions under a single agent inference step (see Section 14.5).
 - **Workflow:** A logical sequence or graph of related operations that contributes to a task outcome.
 - **Trajectory:** A temporally ordered or causally related representation of significant execution events, decisions, tool interactions, handoffs, and state transitions.
 - **Execution event:** A record of a meaningful occurrence during an agent run, such as a tool invocation, delegation, approval, retry, or completion.
@@ -116,6 +118,8 @@ Metadata and structured event records should generally be preferred for routine 
 Missing telemetry, sampling, redaction, partial execution records, clock uncertainty, and failed exporters can affect the conclusions an operator draws.
 
 Implementations should make relevant gaps and limitations discoverable rather than presenting incomplete records as a complete account of execution.
+
+For example, a behavior comparison might show that input token counts rose and output token counts fell, while noting that configuration and tool versions were not received. Those versions are unknown, not unchanged. Section 8.6 shows how to report these findings alongside their limitations.
 
 ## 4. Observability Model
 
@@ -218,6 +222,8 @@ When telemetry is incomplete, the implementation should avoid implying that an o
 
 Operationally meaningful decisions may be represented through structured outcomes, selected action identifiers, policy results, tool selection metadata, validation results, and references to relevant inputs.
 
+When the agent itself renders a decision on a case, such as approving an application, denying it, or assigning a score, record it as a task result and identify the agent as its source. Keep this result separate from evaluation results and from approvals or automated checks that govern whether an action may proceed (see Section 11.2).
+
 Observability does not require recording private model reasoning or unrestricted internal deliberations. Implementations should prefer concise, purpose-specific decision records and avoid collecting sensitive internal content without a justified need.
 
 ### 5.6 State, Context, and Memory Observability
@@ -231,6 +237,8 @@ Resumed execution should retain sufficient references to distinguish restored st
 ### 5.7 Tool Actions, Authorization and External Effects
 
 Tool instrumentation should distinguish selection, requested action, authorization decision, dispatch, execution result, and observed external effect. These are related but separate occurrences. Selecting a tool does not establish dispatch, dispatch does not establish execution, and a successful response does not necessarily establish the intended external outcome.
+
+Where possible, record the requested action's category independently of the tool name, for example external read, outbound message, credential access, or code execution. This lets operators compare actions across agents and tools without relying on tool-specific names.
 
 Retries should have distinct attempt identifiers linked to the logical action. Where supported, records should preserve an idempotency reference without exposing credentials or sensitive payloads. Timeouts and cancellation require particular care: an absent response or accepted cancellation request may leave the external effect unknown.
 
@@ -273,6 +281,8 @@ Different observation points establish different facts. An agent or framework ma
 
 Records should identify their producer and observation point where relevant to interpretation. Implementations should distinguish agent-reported claims, directly observed occurrences, derived inferences, and independently corroborated results. An observer should not claim facts beyond its visibility.
 
+A monitor that sees only run metadata can report changes in tool use or agent-produced decisions, but cannot judge whether the changed behavior is correct from those records alone (see Section 8.6).
+
 ### 6.5. Clock and Ordering Considerations
 
 Distributed systems cannot always rely on perfectly synchronized clocks. Implementations should distinguish timestamps from causal ordering and use trace relationships, sequence information, or explicit references where necessary.
@@ -288,6 +298,8 @@ Implementations should use existing OpenTelemetry semantic conventions for appli
 Agent-specific fields should complement these conventions rather than duplicate established attributes with different names or meanings.
 
 Because conventions evolve, implementations should document the versions or revisions they support and avoid assuming that every emerging attribute is stable across SDKs and backends.
+
+As of December 2026, the OpenTelemetry GenAI conventions for client inference and agent invocation, including agent spans, are marked Development. Record the GenAI conventions version or revision in use for each deployment. See [OTEL-GENAI] for the maintained conventions.
 
 ### 7.2. Document Extensions
 
@@ -365,6 +377,7 @@ Operational teams may also track:
 - Task completion against defined acceptance criteria.
 - Validation or evaluation outcomes.
 - Human approval and rejection rates.
+- Distributions of agent-produced approvals, denials, or scores, measured separately from human approval and rejection rates and evaluation results.
 - Repeated or unproductive tool calls.
 - Budget or step-limit exhaustion.
 - Frequency of results requiring correction.
@@ -381,9 +394,9 @@ Implementations should document the individual measurements and their limitation
 
 Observing a single run shows what happened in that run. Operators also need to determine whether an agent behaves differently than it did before, for example after a change to a model, prompt, tool, or skill. Behavior can change while service health remains normal. Latency and error rates may stay constant while the agent retrieves more, produces less, or reaches different decisions.
 
-Implementations that compare behavior across runs should compare a reference period with a recent period for the same agent, and should record the number of runs in each. The comparison can be made from execution metadata that an agent run already produces, without retaining prompts or completions. Useful inputs include:
+Compare a reference period with a recent period for the same agent, using similar tasks where practical. Record the observed run count in each period and how many runs contributed to each measurement. The comparison can be made from execution metadata without retaining prompts or completions. Useful inputs include:
 
-- Run time and agent identifier.
+- Run timestamp in UTC and agent identifier.
 - Model identifier and version.
 - Tool names and tool durations.
 - Finish reasons.
@@ -393,6 +406,15 @@ Implementations that compare behavior across runs should compare a reference per
 
 A report of a change should state which measurements changed and by how much, and which measurements remained stable. It should also state which information was unavailable, such as configuration or tool versions, because missing data is unknown rather than unchanged (see Section 3.5). Versions of the agent, configuration, tools, and instrumentation should be recorded (see Section 9.1), so that a change in how telemetry is produced is not mistaken for a change in agent behavior.
 
+For example, a monitor compares 1,000 observed runs of the same agent on similar cases in a reference period with 1,000 in a recent period. Each run has recorded token counts, a reported model identifier, an agent decision, and service health measurements. Latency and error rates held steady.
+
+| Observer or evidence source | What was observed | What it shows | What remains unknown |
+| --- | --- | --- | --- |
+| Monitor comparing run metadata | Median input tokens rose from 600 to 800; median output tokens fell from 200 to 150. | Token use changed between periods. | What caused the change. |
+| Monitor comparing agent-produced case decisions | Denials rose from 150 of 1,000 cases to 250 of 1,000. | The denial rate rose from 15% to 25% despite steady latency and error rates. | Whether the decisions were more or less accurate; no evaluation results were available. |
+| Monitor reading reported model identifiers | The reported model identifier changed partway through the recent period. | A model identifier change coincided with the behavior shift. | Whether the model change caused it. |
+| Monitor checking telemetry coverage | No configuration or tool versions were received in either period. | Those versions are missing from the comparison. | Whether either changed (unknown, not unchanged). |
+
 Detecting that behavior changed does not explain why it changed. Implementations should present such a result as a starting point for investigation and avoid reducing it to a single score (see Section 8.5). These practices support the comparison of behavior across versions and configurations described in Section 11.1.
 
 ## 9. Provenance, Auditability, and Evidence
@@ -400,6 +422,8 @@ Detecting that behavior changed does not explain why it changed. Implementations
 ### 9.1. Record Relevant Versions and Dependencies
 
 When operationally relevant, execution records should identify versions or references for the agent implementation, configuration, tool definitions, model, workflow, and evaluation criteria.
+
+For comparisons across runs, also record the instrumentation revision and any changes to sampling or filtering that could affect coverage (see Sections 8.6 and 12).
 
 Implementations may also record references to retrieved artifacts, datasets, or tool results when necessary to explain the outcome.
 
@@ -481,9 +505,9 @@ Execution records can help operators investigate why a task succeeded or failed 
 
 Evaluation should use explicit criteria appropriate to the task. A technically successful run may still produce an incorrect or incomplete result.
 
-### 11.2. Record Oversight Decisions
+### 11.2. Record Oversight and Action-Gating Decisions
 
-Where human approval or review is part of the workflow, implementations should record relevant decision metadata, such as the approval state, the action or result under review, the decision time, and the outcome.
+Where human approval or review is part of the workflow, record the action or result under review, the decision time, and the outcome, including approval state where applicable. Apply the same practice to automated checks that determine whether an action may proceed, such as a check for personal information before sending a message. Identify the decision source as a human reviewer or the automated check that performed it. Record an agent's own case decision separately as a task result (see Section 5.5).
 
 Sensitive reviewer content and identity information should be collected only as necessary.
 
@@ -520,6 +544,8 @@ Recommended practices include:
 
 Tail-based sampling and failure-triggered collection may improve diagnostic coverage, but implementations should document the possibility that evidence is unavailable because of process crashes, collector outages, or sampling decisions.
 
+Changes in sampling or filtering between periods can look like changes in agent behavior. Check collection policy and measurement coverage before interpreting a comparison (see Section 8.6).
+
 Telemetry collection should not itself introduce an uncontrolled failure mode into the agent system.
 
 ## 13. Implementation Guidance
@@ -554,6 +580,10 @@ Validate telemetry pipeline behavior under load, collector failure, network part
 
 Define workload-specific outcome criteria and test whether execution records provide enough evidence to investigate incorrect results, not just infrastructure failures.
 
+### 13.8. Behavior Comparison
+
+Choose a reference period and a recent period for the same agent. Record the observed run count in each period and each measurement's coverage. Compare the measurements in Section 8.6, then repeat with a version field or measurement withheld. Verify that the report separates what changed, what held steady, and what was not received.
+
 ## 14. Relationship to Existing and Emerging Work
 
 This document is intended to complement existing work rather than establish a competing standards track.
@@ -584,6 +614,12 @@ The exact relationship between this document and such efforts should be establis
 
 This document does not claim to define ICON requirements or substitute for work undertaken through the IETF process. Its intended contribution is practical guidance and implementation experience that can inform adjacent work.
 
+### 14.5. Agent Trajectory Formats
+
+Trajectory formats such as draft ATIF v2 [ATIF-V2-DRAFT] can preserve a structured run record for later analysis and replay where supported. OpenTelemetry can carry operational telemetry during execution. These uses are complementary: a sampled trace may not contain enough information to reconstruct a trajectory.
+
+Mapping between the formats remains work in progress. Implementations that emit or convert both forms should document the format and convention revisions in use, how records correlate, and what the conversion omits or infers.
+
 ## 15. Open Questions for Community Review
 
 The following questions are offered to guide discussion and future revisions:
@@ -591,17 +627,15 @@ The following questions are offered to guide discussion and future revisions:
 - Which existing OpenTelemetry conventions are sufficient for describing agent runs, model operations, tool invocations, and delegated workflows?
 - What is the most useful representation of a trajectory when execution spans multiple traces, runtimes, or administrative domains?
 - Which identifiers and relationships are essential for reconstructing a multi-agent workflow without leaking sensitive context?
-- How should implementations represent incomplete telemetry, uncertain ordering, and inferred execution relationships?
-
-  A practical pattern: when a monitor compares an agent’s behavior before and after a change, it lists what it could not see next to what it saw. For example: output tokens fell, and input tokens rose (seen), config version and tool versions were not received (not seen). That follows 3.5 and 9.1, and it keeps a missing field from being read as “no change.”
-- Which operational metrics are useful across workloads, and which should remain application-specific?
-
-  Where prompts and completions are not retained, a small set of metadata fields can still support useful comparison across workloads. These include the run time in UTC, the agent identifier, the model identifier and version, the tool name and duration for each call, the finish reason, input and output token counts, end-to-end latency, and, where the agent produces one, the decision outcome. Section 8.4 refers to human approval rates. The decision an agent itself produces, such as an approval, a denial, or a score, is a separate measurement and can change while latency and token counts remain stable. Where any of these fields are unavailable, the record should say so (see Section 3.5).
+- How should implementations represent incomplete telemetry, uncertain ordering, and inferred execution relationships, and surface those limits in comparisons (see Sections 3.5 and 8.6)?
+- Which operational metrics are useful across workloads, and which should remain application-specific (see Sections 8.4 and 8.6)?
 - How can provenance and verification evidence be represented without requiring a universal agent identity or trust model?
 - What are the most effective practices for privacy-preserving debugging and incident investigation?
 - Where should the boundary lie between observational evidence and intervention or control mechanisms?
 - Which aspects are best documented as community best practices, and which might eventually justify interoperable semantic conventions or protocol work?
 - How can AAIF coordinate with OpenTelemetry and relevant IETF efforts while avoiding overlapping or conflicting specifications?
+- Where should trajectory formats such as ATIF v2 record the agent-produced case outcome described in Section 5.5?
+- How should turn and step terminology align across OpenTelemetry conventions, trajectory formats, and the working group's taxonomy?
 
 ## 16. Conclusion
 
@@ -624,6 +658,8 @@ The authors welcome contributions from the AAIF Observability & Traceability Wor
 - [W3C-TRACE-CONTEXT] W3C, Trace Context, <https://www.w3.org/TR/trace-context/>
 - [OTEL] OpenTelemetry, OpenTelemetry Documentation and Specifications, <https://opentelemetry.io/docs/>
 - [OTEL-SEMCONV] OpenTelemetry, Semantic Conventions, <https://opentelemetry.io/docs/specs/semconv/>
+- [OTEL-GENAI] OpenTelemetry, Semantic Conventions for Generative AI, <https://github.com/open-telemetry/semantic-conventions-genai>
+- [ATIF-V2-DRAFT] Harbor, RFC 0004: Trajectory Format v2 (draft), <https://github.com/harbor-framework/harbor/blob/main/rfcs/0004-trajectory-format-v2.md>
 - [CLOUDEVENTS] Cloud Native Computing Foundation, CloudEvents Specification, <https://github.com/cloudevents/spec>
 - [AAIF-OBS] Agentic AI Foundation, Observability & Traceability Working Group, <https://aaif.io/working-groups/observability-traceability>
 - [RFC2119] Bradner, S., Key words for use in RFCs to Indicate Requirement Levels, RFC 2119, March 1997, <https://www.rfc-editor.org/rfc/rfc2119>
