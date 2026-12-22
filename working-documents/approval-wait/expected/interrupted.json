@@ -1,0 +1,2 @@
+{"turns": {"T1": "complete", "T2": "open"},
+ "actions": {"P1": {"turn": "T2", "state": "waiting_for_approval", "observed_by": "agent-runtime", "attempts": 0}}}
