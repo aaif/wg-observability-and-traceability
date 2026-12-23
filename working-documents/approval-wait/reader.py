@@ -75,8 +75,12 @@ def conclude(rows):
     return {"turns": dict(sorted(turns.items())), "actions": actions}
 
 
-def follow(out: Path, timeout: float):
-    """Poll the exported files; report when 'waiting' is visible while its turn is still open."""
+def follow(out: Path, timeout: float, on_waiting=None):
+    """Poll the exported files; report when 'waiting' is visible while its turn is still open.
+
+    on_waiting, if given, is called once at that moment. A harness uses it to decide the
+    approval only after the reader has reported the wait (report-before-decision).
+    """
     seen_waiting = turn_exported = None
     first_emit = None
     deadline = time.time() + timeout
@@ -89,6 +93,8 @@ def follow(out: Path, timeout: float):
             seen_waiting = now
             first_emit = min(when(r) for r in rows if r.get("event_name") == "agent.approval.waiting")
             print(f"live: P1 waiting for approval, turn T2 still open (seen {(now - first_emit) / 1e6:.0f} ms after emission)")
+            if on_waiting:
+                on_waiting()
         if c["turns"].get("T2") == "complete":
             turn_exported = now
             break

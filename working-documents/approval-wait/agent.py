@@ -9,6 +9,7 @@ metadata-only log record, `agent.approval.waiting`.
     uv run agent.py --out out/approved --decision approve --wait 2
     uv run agent.py --out out/denied --decision deny
     uv run agent.py --out out/no-receipt --decision approve --no-receipt
+    uv run agent.py --out out/live --decision-file out/decision   # waits until a person writes approve or deny there
 
 Identifiers such as `fixture.turn.id` are fixture identities, not proposed
 OpenTelemetry attribute names (see #41).
@@ -26,12 +27,27 @@ from telemetry import pipelines
 CONVERSATION = "C1"
 
 
+def wait_for_decision(a, timeout=60):
+    """The approver's answer: after --wait, or once someone writes it to --decision-file."""
+    if not a.decision_file:
+        time.sleep(a.wait)
+        return a.decision
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if a.decision_file.exists() and (answer := a.decision_file.read_text().strip()) in ("approve", "deny"):
+            return answer
+        time.sleep(0.02)
+    raise TimeoutError(f"no decision in {a.decision_file} after {timeout} s")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--decision", choices=["approve", "deny"], default="approve")
     p.add_argument("--wait", type=float, default=2.0, help="seconds the approval takes")
     p.add_argument("--no-receipt", action="store_true", help="the ticket service never confirms creation")
+    p.add_argument("--decision-file", type=Path,
+                   help="wait for a person to write approve or deny to this file, instead of --wait and --decision")
     a = p.parse_args()
 
     tracer_provider, logger_provider = pipelines(a.out)
@@ -54,8 +70,7 @@ def main():
             "fixture.conversation.id": CONVERSATION, "fixture.turn.id": "T2"}):
         ids = {"fixture.turn.id": "T2", "fixture.action.id": "P1", "fixture.action.kind": "create_ticket"}
         event("agent.approval.waiting", **ids, **{"fixture.observer": "agent-runtime"})
-        time.sleep(a.wait)
-        decision = "approved" if a.decision == "approve" else "denied"
+        decision = "approved" if wait_for_decision(a) == "approve" else "denied"
         event("agent.approval.decided", **ids, **{"fixture.observer": "approver", "fixture.decision": decision})
         if decision == "approved":
             # The attempt: a tool span exists only when the action runs.

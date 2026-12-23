@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+import uuid
 from pathlib import Path
 
 from reader import conclude, follow, read
@@ -32,10 +33,26 @@ class ApprovalWait(unittest.TestCase):
         agent = subprocess.Popen([sys.executable, str(HERE / "agent.py"), "--out", str(out), "--wait", "1"])
         result = follow(out, timeout=20)
         agent.wait()
-        self.assertGreater(result["waiting_seen_before_turn_export_ms"], 500)
+        # How long before the turn's export the wait was seen depends on how fast records are
+        # delivered, so it is a timing measure, not a pass mark.
+        self.assertIn("waiting_seen_before_turn_export_ms", result)
+        print(f"waiting seen {result['waiting_seen_before_turn_export_ms']} ms before T2 was exported", file=sys.stderr)
         # Given the same evidence, the live and post-run readers agree.
         self.assertEqual(result["conclusions"], conclude(read(out / "logs.jsonl") + read(out / "spans.jsonl")))
         self.assertEqual(result["conclusions"], EXPECTED["approved"])
+
+    def test_decision_comes_after_the_readers_report_and_either_branch_runs(self):
+        # The approver answers only once the reader has reported the wait, so the reader saw
+        # it while the action was still undecided, whichever way the decision then goes.
+        for decision, expected in [("approve", "approved"), ("deny", "denied")] * 9:
+            with self.subTest(decision):
+                out = self.tmp / f"report-first-{uuid.uuid4().hex}"
+                answer = out / "decision"
+                agent = subprocess.Popen([sys.executable, str(HERE / "agent.py"), "--out", str(out), "--decision-file", str(answer)])
+                result = follow(out, timeout=20, on_waiting=lambda: answer.write_text(decision))
+                self.assertEqual(agent.wait(), 0)
+                self.assertIn("waiting_seen_after_emission_ms", result, "the reader never reported the wait")
+                self.assertEqual(result["conclusions"], EXPECTED[expected])
 
     def test_each_outcome_matches_its_expected_answers(self):
         for name, args in [("approved", []), ("denied", ["--decision", "deny"]), ("no-receipt", ["--no-receipt"])]:

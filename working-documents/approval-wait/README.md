@@ -43,7 +43,7 @@ Run on macOS, Python 3.13, local files, approval wait of 2 s:
 | Visible before T2's span was exported | 2,064 ms, which is the approval wait plus the end of the turn |
 | fourtheye listener, `tail -F` on the log export | fired within about 0.8 s of export, while T2 was open; 3 events seen, 1 matched |
 
-How early a reader can know scales with how long the approval takes. With span export alone, the reader learns about the wait only after it is over.
+How early a reader can know scales with how long the approval takes, and with how fast records are delivered: with the waiting record delivered first and the spans about 900 ms later, a run that was already over still showed a gap of about 900 ms (mattheliu's delayed-delivery runs on #84). With span export alone, the reader learns about the wait only after it is over.
 
 Expected answers are in `expected/`, one file per outcome:
 
@@ -56,7 +56,8 @@ Expected answers are in `expected/`, one file per outcome:
 
 `test_fixture.py` checks #84's acceptance criteria against real runs:
 
-- The live reader sees the wait while the turn is open, and its final view equals the post-run view.
+- The live reader sees the wait while the turn is open, and its final view equals the post-run view. How long before the turn's export it sees the wait depends on delivery, so the test reports that gap as a timing measure and doesn't pass or fail on it.
+- Report before decision: the approver answers only after the reader has reported the wait (`agent.py --decision-file`, `follow(on_waiting=...)`), and either answer then runs to the expected end, 9 approvals and 9 denials per test run.
 - Every record delivered three times, in shuffled order, gives the same answer as one clean delivery (1 attempt, not 3).
 - A feed cut off after the waiting record leaves T2 open and P1 waiting, not complete.
 - A missing receipt leaves creation unconfirmed.
