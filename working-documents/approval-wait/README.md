@@ -24,7 +24,7 @@ Both exporters write JSON lines with an `exported_at` time, standing in for a ba
 
 ## The reader
 
-`reader.py` reads the exported files once (post-run) or tails them (`--follow`, live). Both modes call the same `conclude`, so given the same evidence they reach the same conclusions. Its rules:
+`reader.py` reads the exported files once (post-run) or tails them (`--follow`, live). Both modes call the same `conclude`, so given the same evidence they reach the same conclusions. `--follow` reads the files once more after it stops polling, so its final answer covers what had arrived by then. A record that arrives later, such as a late receipt, leaves creation `unconfirmed` until the files are read again. Its rules:
 
 - A record seen twice (same record id, or same span id) counts once, so a duplicate never adds an action or an attempt.
 - Records are ordered by when they happened, not when they arrived, so a late record can't move an action backwards.

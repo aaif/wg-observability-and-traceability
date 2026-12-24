@@ -92,13 +92,16 @@ def follow(out: Path, timeout: float, on_waiting=None):
                                         for a in c["actions"].values()):
             seen_waiting = now
             first_emit = min(when(r) for r in rows if r.get("event_name") == "agent.approval.waiting")
-            print(f"live: P1 waiting for approval, turn T2 still open (seen {(now - first_emit) / 1e6:.0f} ms after emission)")
+            print(f"live: P1's waiting record is visible. The reader hasn't seen T2 end yet "
+                  f"(seen {(now - first_emit) / 1e6:.0f} ms after emission).")
             if on_waiting:
                 on_waiting()
         if c["turns"].get("T2") == "complete":
             turn_exported = now
             break
         time.sleep(0.05)
+    # One more read after polling stops: the final answer covers what arrived by now, and
+    # a record that arrives later (such as a late receipt) needs another read.
     result = {"conclusions": conclude(read(out / "logs.jsonl") + read(out / "spans.jsonl"))}
     if seen_waiting:
         result["waiting_seen_after_emission_ms"] = round((seen_waiting - first_emit) / 1e6)
