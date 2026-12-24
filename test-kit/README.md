@@ -9,6 +9,7 @@ pip install -r test-kit/requirements.txt
 python3 test-kit/run.py                              # every case answers as expected
 python3 test-kit/run.py --reader naive --expect-fail # a reader that trusts the producer fails
 python3 test-kit/generate.py --check                 # the fixtures match a rebuild from the seed
+python3 test-kit/test_attribute_values.py            # double and array attributes decode; other kinds are refused
 python3 test-kit/test_discovery.py                   # a new wrong case is found; a misplaced fixture is refused
 ```
 

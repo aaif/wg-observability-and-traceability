@@ -23,6 +23,8 @@ jobs:
         run: python3 test-kit/generate.py --check
       - name: Every case answers as expected
         run: python3 test-kit/run.py
+      - name: The attribute reader decodes double and array values and refuses the rest
+        run: python3 test-kit/test_attribute_values.py
       - name: A reader that trusts the producer fails every discriminating case
         run: python3 test-kit/run.py --reader naive --expect-fail
       - name: A newly added wrong case is discovered and fails

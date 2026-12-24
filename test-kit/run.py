@@ -52,12 +52,17 @@ DISCRIMINATES = (
 
 
 def _value(attr: dict):
+    """Decode one OTLP/JSON AnyValue. Kinds the kit does not read stay an error."""
     v = attr["value"]
     for kind in ("stringValue", "boolValue"):
         if kind in v:
             return v[kind]
     if "intValue" in v:
         return int(v["intValue"])
+    if "doubleValue" in v:
+        return float(v["doubleValue"])
+    if "arrayValue" in v:
+        return [_value({"value": item}) for item in v["arrayValue"].get("values", [])]
     raise ValueError(f"unsupported attribute value {v!r}")
 
 
