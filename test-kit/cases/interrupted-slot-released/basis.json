@@ -1,0 +1,16 @@
+{
+  "answer_follows": {
+    "document": "Agent Behavior Trace Model shared contract, v0.7-draft (pull request #51)",
+    "section": "3. Identities, External effect; 6. Interpretation rules, Effects",
+    "url": "https://github.com/aaif/wg-observability-and-traceability/blob/e82abf1e58b066c586c25767edfba862c4ebd027/working-documents/AGENT-BEHAVIOR-TRACE-MODEL-CONTRACT.md"
+  },
+  "checks": [
+    "cancellation_ack",
+    "slot_release"
+  ],
+  "evaluation_context": {
+    "action": "P1",
+    "service": "test-worker-controller",
+    "tenant": null
+  }
+}

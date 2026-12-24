@@ -29,3 +29,5 @@ jobs:
         run: python3 test-kit/run.py --reader naive --expect-fail
       - name: A newly added wrong case is discovered and fails
         run: python3 test-kit/test_discovery.py
+      - name: The interrupted pair differs only by the release, in any order
+        run: python3 test-kit/test_interrupted_pair.py

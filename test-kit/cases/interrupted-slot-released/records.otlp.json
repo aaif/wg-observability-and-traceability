@@ -1,0 +1,243 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "test-worker-controller"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "aaif-test-kit"
+          },
+          "spans": [
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "00000000000000e3",
+              "parentSpanId": "",
+              "name": "worker.slot.acquire",
+              "kind": 1,
+              "startTimeUnixNano": "1790000001600000000",
+              "endTimeUnixNano": "1790000001605000000",
+              "attributes": [
+                {
+                  "key": "slot.id",
+                  "value": {
+                    "stringValue": "W-3"
+                  }
+                },
+                {
+                  "key": "slot.job_id",
+                  "value": {
+                    "stringValue": "J-2"
+                  }
+                },
+                {
+                  "key": "slot.action_id",
+                  "value": {
+                    "stringValue": "P2"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "00000000000000e1",
+              "parentSpanId": "",
+              "name": "worker.slot.acquire",
+              "kind": 1,
+              "startTimeUnixNano": "1790000000350000000",
+              "endTimeUnixNano": "1790000000355000000",
+              "attributes": [
+                {
+                  "key": "slot.id",
+                  "value": {
+                    "stringValue": "W-3"
+                  }
+                },
+                {
+                  "key": "slot.job_id",
+                  "value": {
+                    "stringValue": "J-1"
+                  }
+                },
+                {
+                  "key": "slot.action_id",
+                  "value": {
+                    "stringValue": "P1"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "00000000000000e2",
+              "parentSpanId": "",
+              "name": "worker.slot.release",
+              "kind": 1,
+              "startTimeUnixNano": "1790000001500000000",
+              "endTimeUnixNano": "1790000001505000000",
+              "attributes": [
+                {
+                  "key": "slot.id",
+                  "value": {
+                    "stringValue": "W-3"
+                  }
+                },
+                {
+                  "key": "slot.job_id",
+                  "value": {
+                    "stringValue": "J-1"
+                  }
+                },
+                {
+                  "key": "slot.action_id",
+                  "value": {
+                    "stringValue": "P1"
+                  }
+                },
+                {
+                  "key": "slot.release_reason",
+                  "value": {
+                    "stringValue": "cancelled"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "support-agent"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "aaif-test-kit"
+          },
+          "spans": [
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "0000000000000004",
+              "parentSpanId": "0000000000000001",
+              "name": "cancel_action",
+              "kind": 1,
+              "startTimeUnixNano": "1790000001200000000",
+              "endTimeUnixNano": "1790000001205000000",
+              "attributes": [
+                {
+                  "key": "action.id",
+                  "value": {
+                    "stringValue": "P1"
+                  }
+                },
+                {
+                  "key": "job.id",
+                  "value": {
+                    "stringValue": "J-1"
+                  }
+                },
+                {
+                  "key": "cancel.status",
+                  "value": {
+                    "stringValue": "acknowledged"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "0000000000000002",
+              "parentSpanId": "0000000000000001",
+              "name": "propose_action",
+              "kind": 1,
+              "startTimeUnixNano": "1790000000100000000",
+              "endTimeUnixNano": "1790000000105000000",
+              "attributes": [
+                {
+                  "key": "action.id",
+                  "value": {
+                    "stringValue": "P1"
+                  }
+                },
+                {
+                  "key": "action.intent",
+                  "value": {
+                    "stringValue": "reconcile delayed orders"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "0000000000000001",
+              "parentSpanId": "",
+              "name": "invoke_agent",
+              "kind": 1,
+              "startTimeUnixNano": "1790000000000000000",
+              "endTimeUnixNano": "1790000000005000000",
+              "attributes": [
+                {
+                  "key": "conversation.id",
+                  "value": {
+                    "stringValue": "C1"
+                  }
+                },
+                {
+                  "key": "turn.id",
+                  "value": {
+                    "stringValue": "T1"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "0000000000000003",
+              "parentSpanId": "0000000000000001",
+              "name": "execute_tool start_reconciliation",
+              "kind": 1,
+              "startTimeUnixNano": "1790000000300000000",
+              "endTimeUnixNano": "1790000000305000000",
+              "attributes": [
+                {
+                  "key": "action.id",
+                  "value": {
+                    "stringValue": "P1"
+                  }
+                },
+                {
+                  "key": "tool.name",
+                  "value": {
+                    "stringValue": "start_reconciliation"
+                  }
+                },
+                {
+                  "key": "job.id",
+                  "value": {
+                    "stringValue": "J-1"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

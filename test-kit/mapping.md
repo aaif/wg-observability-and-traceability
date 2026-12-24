@@ -29,3 +29,21 @@ For `receipt_signature`, verify the signed fields against the test service's
 public key as described in README.md. The agent's
 `evidence.externally_verified` attribute is a claim, not a link method or a
 verification result.
+
+## The interrupted pair
+
+`interrupted-cancel-acknowledged` and `interrupted-slot-released` query
+action `P1` at `test-worker-controller`, with no tenant scope. They use the
+same R1 and R5 defaults as above, and one more link:
+
+| Link | Method | Fields in these records |
+| --- | --- | --- |
+| R6, Tool execution to External effect | `external-correlation-key` | `execute_tool start_reconciliation` has `action.id=P1` and `job.id=J-1`; the controller's `worker.slot.acquire` and `worker.slot.release` records echo them in `slot.action_id=P1` and `slot.job_id=J-1`. Join on `slot.id` and `slot.job_id` within the controller and tenant scope. |
+
+`cancel_action` with `cancel.status=acknowledged` is the agent's own record
+that the cancellation was acknowledged. It is not a link to the slot and
+says nothing about the release. For `slot_release`, the slot is released only
+when the controller records `worker.slot.release` for each slot it recorded
+the action's job acquiring. A controller `worker.slot.acquire` of the same
+slot by another job, starting no earlier than the release, is reported as
+reuse; an acquire alone does not stand in for the release record.

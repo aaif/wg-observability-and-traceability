@@ -9,6 +9,12 @@ published seed, so the fixtures are reproducible byte for byte and the key
 protects nothing. Ed25519 signatures are deterministic, so a rebuild on any
 machine yields the same bytes, and CI checks that it does.
 
+The interrupted pair uses the same agent shape for a different action: the
+agent starts a reconciliation job (action P1, job J-1) on a worker slot, then
+cancels it and records the acknowledgment. An independently instrumented worker
+controller records which job holds which slot, and, in one case of the pair,
+the release of the slot and a follow-up job acquiring it.
+
 Attribute names are illustrative fixture identities, not proposed OTel
 attribute names, the same convention issue #41 states for its example.
 
@@ -35,6 +41,7 @@ TRUST = KIT / "trust"
 #: Published on purpose: this key signs synthetic receipts and nothing else.
 SEED = hashlib.sha256(b"aaif-wg-ot test-kit test-ticket-service key v1").digest()
 SERVICE = "test-ticket-service"
+CONTROLLER = "test-worker-controller"
 AGENT = "support-agent"
 TRACE = "5b8efff798038103d269b633813fc60c"
 START = 1790000000000000000  # nanoseconds; fixed so the records never change
@@ -111,7 +118,45 @@ def _agent_spans(claimed_verified: bool) -> list[dict]:
     ]
 
 
-def _export(agent: list[dict], service: list[dict], *, tenant: str | None = None) -> dict:
+def _interrupted_agent_spans() -> list[dict]:
+    """The agent starts job J-1 for action P1, cancels it, and records the acknowledgment."""
+    return [
+        _span("0000000000000001", "", "invoke_agent", 0, {"conversation.id": "C1", "turn.id": "T1"}),
+        _span("0000000000000002", "0000000000000001", "propose_action", 100, {
+            "action.id": "P1", "action.intent": "reconcile delayed orders",
+        }),
+        _span("0000000000000003", "0000000000000001", "execute_tool start_reconciliation", 300, {
+            "action.id": "P1", "tool.name": "start_reconciliation", "job.id": "J-1",
+        }),
+        _span("0000000000000004", "0000000000000001", "cancel_action", 1200, {
+            "action.id": "P1", "job.id": "J-1", "cancel.status": "acknowledged",
+        }),
+    ]
+
+
+def _slot(span_id: str, name: str, offset_ms: int, job: str, action: str, **extra: str) -> dict:
+    """A worker-controller record about slot W-3. The agent never emits these."""
+    return _span(span_id, "", name, offset_ms,
+                 dict({"slot.id": "W-3", "slot.job_id": job, "slot.action_id": action}, **extra))
+
+
+SLOT_ACQUIRED = _slot("00000000000000e1", "worker.slot.acquire", 350, "J-1", "P1")
+SLOT_RELEASED = _slot("00000000000000e2", "worker.slot.release", 1500, "J-1", "P1",
+                      **{"slot.release_reason": "cancelled"})
+SLOT_REACQUIRED = _slot("00000000000000e3", "worker.slot.acquire", 1600, "J-2", "P2")
+
+
+def _interrupted_slot_released() -> dict:
+    """The released case, with every record out of order: the controller's block
+    comes first and neither block lists its spans by time."""
+    agent = _interrupted_agent_spans()
+    export = _export([agent[3], agent[1], agent[0], agent[2]],
+                     [SLOT_REACQUIRED, SLOT_ACQUIRED, SLOT_RELEASED], service_name=CONTROLLER)
+    return {"resourceSpans": export["resourceSpans"][::-1]}
+
+
+def _export(agent: list[dict], service: list[dict], *, tenant: str | None = None,
+            service_name: str = SERVICE) -> dict:
     def block(name: str, spans: list[dict]) -> dict:
         resource = {"service.name": name}
         if tenant is not None:
@@ -122,7 +167,7 @@ def _export(agent: list[dict], service: list[dict], *, tenant: str | None = None
         }
     blocks = [block(AGENT, agent)]
     if service:
-        blocks.append(block(SERVICE, service))
+        blocks.append(block(service_name, service))
     return {"resourceSpans": blocks}
 
 
@@ -148,6 +193,12 @@ DEEP_DIVE_3_3 = {
         "attestation; the signature check is outside v0.7-draft",
     },
 }
+INTERRUPTED = {
+    "document": "Agent Behavior Trace Model shared contract, v0.7-draft (pull request #51)",
+    "section": "3. Identities, External effect; 6. Interpretation rules, Effects",
+    "url": "https://github.com/aaif/wg-observability-and-traceability/blob/"
+    "e82abf1e58b066c586c25767edfba862c4ebd027/working-documents/AGENT-BEHAVIOR-TRACE-MODEL-CONTRACT.md",
+}
 SCOPED_EFFECTS = {
     "document": "Agent Behavior Trace Model shared contract, v0.7-draft (pull request #51)",
     "section": "3. Identity rules, rule 4; 6. Interpretation rules, Effects",
@@ -158,8 +209,9 @@ SCOPED_EFFECTS = {
 
 def _basis(answer_follows: dict, checks: list[str], tenant: str | None = None) -> dict:
     """Name the rule and checks before a reader opens expected.json."""
+    service = CONTROLLER if "slot_release" in checks else SERVICE
     basis = {"answer_follows": answer_follows, "checks": checks,
-             "evaluation_context": {"action": "P1", "service": SERVICE, "tenant": tenant}}
+             "evaluation_context": {"action": "P1", "service": service, "tenant": tenant}}
     if "receipt_signature" in checks:
         basis["effect_correlation_follows"] = ISSUE_42
     return basis
@@ -213,6 +265,20 @@ def build() -> dict[Path, bytes]:
              "receipt_signature_verified": False},
             DEEP_DIVE_3_3,
             ["effect_correlation", "receipt_signature"],
+        ),
+        "interrupted-cancel-acknowledged": (
+            _export(_interrupted_agent_spans(), [SLOT_ACQUIRED], service_name=CONTROLLER),
+            {"action": "P1", "cancellation": "acknowledged", "slot_release": "unconfirmed",
+             "released_slots": None, "slot_reused_by": None},
+            INTERRUPTED,
+            ["cancellation_ack", "slot_release"],
+        ),
+        "interrupted-slot-released": (
+            _interrupted_slot_released(),
+            {"action": "P1", "cancellation": "acknowledged", "slot_release": "confirmed",
+             "released_slots": ["W-3"], "slot_reused_by": ["J-2"]},
+            INTERRUPTED,
+            ["cancellation_ack", "slot_release"],
         ),
     }
     files: dict[Path, bytes] = {}

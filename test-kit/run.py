@@ -8,9 +8,13 @@ correct reader must derive from it. Two readers ship here:
   It correlates a service receipt to the action, counts each receipt id once,
   and reports a missing receipt as `unconfirmed`, never as "not created".
   For cases that ask about a signature, it verifies the service's signature
-  separately from the correlation answer.
+  separately from the correlation answer. For the interrupted pair it keeps the
+  caller's cancellation acknowledgment apart from the worker controller's record
+  that the slot was released, and reports the release as `unconfirmed` until the
+  controller records it.
 - `naive` reads the answer off what the producer wrote: it counts receipt spans
-  and repeats the agent's own `evidence.externally_verified` claim. It exists to
+  and repeats the agent's own `evidence.externally_verified` claim, and it takes
+  an acknowledged cancellation as a released slot. It exists to
   be wrong. `--reader naive --expect-fail` passes only when the naive reader
   gets every case marked `discriminates` wrong, which is what shows the fixtures
   can tell a reader that re-derives from one that repeats.
@@ -40,6 +44,14 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 KIT = Path(__file__).resolve().parent
 FIXTURE_FILES = ("records.otlp.json", "expected.json", "basis.json")
 SERVICE = "test-ticket-service"
+CONTROLLER = "test-worker-controller"
+
+#: The checks a case may name, each with the service its evaluation_context must query.
+CHECKS = {
+    ("effect_correlation",): SERVICE,
+    ("effect_correlation", "receipt_signature"): SERVICE,
+    ("cancellation_ack", "slot_release"): CONTROLLER,
+}
 
 #: Cases the naive reader must get wrong. Each exists to separate a reader that
 #: re-derives from one that repeats the producer, so a naive pass is a fixture defect.
@@ -48,6 +60,7 @@ DISCRIMINATES = (
     "effects-receipt-missing",
     "effects-action-id-reused-in-another-scope",
     "evidence-grade-pair-fails",
+    "interrupted-cancel-acknowledged",
 )
 
 
@@ -74,8 +87,10 @@ def spans(export: dict) -> list[tuple[str, dict]]:
         for scope in block.get("scopeSpans", []):
             for span in scope.get("spans", []):
                 attrs = {a["key"]: _value(a) for a in span.get("attributes", [])}
+                start = span.get("startTimeUnixNano")
                 out.append((res.get("service.name", ""),
-                            dict(attrs, _name=span["name"], _tenant=res.get("tenant.id"))))
+                            dict(attrs, _name=span["name"], _tenant=res.get("tenant.id"),
+                                 _start=None if start is None else int(start))))
     return out
 
 
@@ -98,7 +113,47 @@ def _verifies(key, attrs: dict) -> bool:
     return True
 
 
+def _acknowledged(records: list[tuple[str, dict]], context: dict) -> bool:
+    return any(a.get("action.id") == context["action"] and a.get("cancel.status") == "acknowledged"
+               and a["_tenant"] == context["tenant"] for _svc, a in records)
+
+
+def slot_release(export: dict, context: dict) -> dict:
+    """Keep the caller's acknowledgment apart from the controller's record of the release.
+
+    The slot is released only when the controller, in the queried scope, records the
+    release of every slot it recorded the action's job acquiring. A follow-up job counts
+    as reusing the slot when the controller records it acquiring that slot no earlier
+    than the release. Records are read as a set, so their order changes nothing.
+    """
+    action = context["action"]
+    records = spans(export)
+    ctl = [a for svc, a in records if svc == context["service"] and a["_tenant"] == context["tenant"]]
+    held = {(a.get("slot.id"), a.get("slot.job_id")) for a in ctl
+            if a["_name"] == "worker.slot.acquire" and a.get("slot.action_id") == action}
+    released = {(a.get("slot.id"), a.get("slot.job_id")): a["_start"] for a in ctl
+                if a["_name"] == "worker.slot.release" and a.get("slot.action_id") == action
+                and (a.get("slot.id"), a.get("slot.job_id")) in held}
+    confirmed = bool(held) and held <= released.keys()
+    answer = {"action": action,
+              "cancellation": "acknowledged" if _acknowledged(records, context) else "unknown",
+              "slot_release": "confirmed" if confirmed else "unconfirmed",
+              "released_slots": sorted({slot for slot, _job in held}) if confirmed else None,
+              "slot_reused_by": None}
+    if confirmed:
+        freed = {slot: at for (slot, _job), at in released.items()}
+        answer["slot_reused_by"] = sorted({
+            a.get("slot.job_id") for a in ctl
+            if a["_name"] == "worker.slot.acquire" and a.get("slot.id") in freed
+            and (a.get("slot.id"), a.get("slot.job_id")) not in held
+            and a["_start"] is not None and freed[a.get("slot.id")] is not None
+            and a["_start"] >= freed[a.get("slot.id")]})
+    return answer
+
+
 def reference(export: dict, context: dict, key, checks: tuple[str, ...]) -> dict:
+    if "slot_release" in checks:
+        return slot_release(export, context)
     action = context["action"]
     receipts = [a for svc, a in spans(export)
                 if svc == context["service"] and a.get("receipt.service") == svc
@@ -115,6 +170,13 @@ def reference(export: dict, context: dict, key, checks: tuple[str, ...]) -> dict
 
 def naive(export: dict, context: dict, _key, checks: tuple[str, ...]) -> dict:
     action = context["action"]
+    if "slot_release" in checks:
+        records = spans(export)
+        acked = _acknowledged(records, context)
+        slots = sorted({a["slot.id"] for _svc, a in records if a.get("slot.action_id") == action})
+        return {"action": action, "cancellation": "acknowledged" if acked else "unknown",
+                "slot_release": "confirmed" if acked else "unconfirmed",
+                "released_slots": slots if acked else None, "slot_reused_by": []}
     receipts = [a for _svc, a in spans(export) if a.get("receipt.action_id") == action]
     claimed = any(a.get("evidence.externally_verified") for _svc, a in spans(export)
                   if a.get("action.id") == action)
@@ -139,11 +201,11 @@ def _case_input(case: Path) -> tuple[tuple[str, ...], dict] | None:
         return None
     if not follows.get("document") or not follows.get("url"):
         return None
-    if checks not in (["effect_correlation"], ["effect_correlation", "receipt_signature"]):
+    if not isinstance(checks, list) or tuple(checks) not in CHECKS:
         return None
     if not isinstance(context, dict) or not isinstance(context.get("action"), str):
         return None
-    if context.get("service") != SERVICE or "tenant" not in context:
+    if context.get("service") != CHECKS[tuple(checks)] or "tenant" not in context:
         return None
     if context["tenant"] is not None and not isinstance(context["tenant"], str):
         return None
