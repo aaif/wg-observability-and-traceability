@@ -2,7 +2,14 @@
   "answer_follows": {
     "document": "Agent Behavior Trace Model shared contract, v0.7-draft (pull request #51)",
     "section": "3. Identities, External effect; 6. Interpretation rules, Effects",
-    "url": "https://github.com/aaif/wg-observability-and-traceability/blob/e82abf1e58b066c586c25767edfba862c4ebd027/working-documents/AGENT-BEHAVIOR-TRACE-MODEL-CONTRACT.md"
+    "url": "https://github.com/aaif/wg-observability-and-traceability/blob/e82abf1e58b066c586c25767edfba862c4ebd027/working-documents/AGENT-BEHAVIOR-TRACE-MODEL-CONTRACT.md",
+    "outside": {
+      "document": "Agent Behavior Trace Model shared contract, v0.7-draft (pull request #51)",
+      "fields": [
+        "slot_reused_by"
+      ],
+      "why": "a kit rule beyond v0.7-draft: reuse compares two start times from the same controller, and an acquire is reported as reuse only after an observed release"
+    }
   },
   "checks": [
     "cancellation_ack",

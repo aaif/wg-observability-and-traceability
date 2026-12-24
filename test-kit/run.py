@@ -118,22 +118,41 @@ def _acknowledged(records: list[tuple[str, dict]], context: dict) -> bool:
                and a["_tenant"] == context["tenant"] for _svc, a in records)
 
 
+def _earliest(times: list[int | None]) -> int | None:
+    """The earliest recorded start time, or None when no record carries one."""
+    known = [t for t in times if t is not None]
+    return min(known) if known else None
+
+
 def slot_release(export: dict, context: dict) -> dict:
     """Keep the caller's acknowledgment apart from the controller's record of the release.
 
-    The slot is released only when the controller, in the queried scope, records the
-    release of every slot it recorded the action's job acquiring. A follow-up job counts
-    as reusing the slot when the controller records it acquiring that slot no earlier
-    than the release. Records are read as a set, so their order changes nothing.
+    Only the controller's records in the queried service and tenant count. The reader
+    works per action: it takes every `worker.slot.acquire` the controller recorded with
+    `slot.action_id` equal to the queried action, and the slot is released only when the
+    controller also records `worker.slot.release` for each of those (slot, job) holds.
+
+    Reuse is a kit rule beyond v0.7: it compares two start times from the same
+    controller. A hold is released at the earliest release the controller recorded for
+    it, so a release delivered twice changes nothing. A slot is free once every hold the
+    action had on it is released, at the latest of those times. Another job's acquire of
+    that slot counts as reuse only when it starts strictly after that time; an acquire at
+    the same instant or earlier does not show the slot was free. Without a recorded
+    release, or when a release carries no start time, no acquire is reported as reuse.
+    An acquire that overlaps the action's hold is not reported as a conflict. Records
+    are read as a set, so their order changes nothing.
     """
     action = context["action"]
     records = spans(export)
     ctl = [a for svc, a in records if svc == context["service"] and a["_tenant"] == context["tenant"]]
     held = {(a.get("slot.id"), a.get("slot.job_id")) for a in ctl
             if a["_name"] == "worker.slot.acquire" and a.get("slot.action_id") == action}
-    released = {(a.get("slot.id"), a.get("slot.job_id")): a["_start"] for a in ctl
-                if a["_name"] == "worker.slot.release" and a.get("slot.action_id") == action
-                and (a.get("slot.id"), a.get("slot.job_id")) in held}
+    release_times: dict[tuple, list[int | None]] = {}
+    for a in ctl:
+        hold = (a.get("slot.id"), a.get("slot.job_id"))
+        if a["_name"] == "worker.slot.release" and a.get("slot.action_id") == action and hold in held:
+            release_times.setdefault(hold, []).append(a["_start"])
+    released = {hold: _earliest(times) for hold, times in release_times.items()}
     confirmed = bool(held) and held <= released.keys()
     answer = {"action": action,
               "cancellation": "acknowledged" if _acknowledged(records, context) else "unknown",
@@ -141,13 +160,16 @@ def slot_release(export: dict, context: dict) -> dict:
               "released_slots": sorted({slot for slot, _job in held}) if confirmed else None,
               "slot_reused_by": None}
     if confirmed:
-        freed = {slot: at for (slot, _job), at in released.items()}
+        freed: dict[str, list[int | None]] = {}
+        for (slot, _job), at in released.items():
+            freed.setdefault(slot, []).append(at)
+        free_at = {slot: None if None in times else max(times) for slot, times in freed.items()}
         answer["slot_reused_by"] = sorted({
             a.get("slot.job_id") for a in ctl
-            if a["_name"] == "worker.slot.acquire" and a.get("slot.id") in freed
+            if a["_name"] == "worker.slot.acquire" and a.get("slot.id") in free_at
             and (a.get("slot.id"), a.get("slot.job_id")) not in held
-            and a["_start"] is not None and freed[a.get("slot.id")] is not None
-            and a["_start"] >= freed[a.get("slot.id")]})
+            and a["_start"] is not None and free_at[a.get("slot.id")] is not None
+            and a["_start"] > free_at[a.get("slot.id")]})
     return answer
 
 
@@ -201,7 +223,8 @@ def _case_input(case: Path) -> tuple[tuple[str, ...], dict] | None:
         return None
     if not follows.get("document") or not follows.get("url"):
         return None
-    if not isinstance(checks, list) or tuple(checks) not in CHECKS:
+    if (not isinstance(checks, list) or not all(isinstance(c, str) for c in checks)
+            or tuple(checks) not in CHECKS):
         return None
     if not isinstance(context, dict) or not isinstance(context.get("action"), str):
         return None

@@ -38,12 +38,23 @@ same R1 and R5 defaults as above, and one more link:
 
 | Link | Method | Fields in these records |
 | --- | --- | --- |
-| R6, Tool execution to External effect | `external-correlation-key` | `execute_tool start_reconciliation` has `action.id=P1` and `job.id=J-1`; the controller's `worker.slot.acquire` and `worker.slot.release` records echo them in `slot.action_id=P1` and `slot.job_id=J-1`. Join on `slot.id` and `slot.job_id` within the controller and tenant scope. |
+| R6, Tool execution to External effect | `external-correlation-key` | `execute_tool start_reconciliation` has `action.id=P1` and `job.id=J-1`; the controller's `worker.slot.acquire` and `worker.slot.release` records echo the action in `slot.action_id=P1` and name the job in `slot.job_id`. Select the controller's records by `slot.action_id` within the controller and tenant scope, and pair each acquire with its release on `slot.id` and `slot.job_id`. The agent's `job.id` is not read. |
 
 `cancel_action` with `cancel.status=acknowledged` is the agent's own record
 that the cancellation was acknowledged. It is not a link to the slot and
-says nothing about the release. For `slot_release`, the slot is released only
-when the controller records `worker.slot.release` for each slot it recorded
-the action's job acquiring. A controller `worker.slot.acquire` of the same
-slot by another job, starting no earlier than the release, is reported as
-reuse; an acquire alone does not stand in for the release record.
+says nothing about the release. For `slot_release`, the reader works per
+action: the slot is released only when the controller records
+`worker.slot.release` for each (`slot.id`, `slot.job_id`) hold it recorded
+acquiring with `slot.action_id` equal to the queried action. An acquire alone
+does not stand in for the release record.
+
+`slot_reused_by` is a kit rule beyond v0.7.
+It compares two start times from the same controller. Each hold counts as
+released at the earliest release the controller recorded for it, so a release
+delivered twice changes nothing, and a slot is free once every hold the action
+had on it is released. A controller `worker.slot.acquire` of that slot by a job
+that is not one of those holds is reported as reuse only when it starts
+strictly after that time; one at the same instant or earlier is not, because
+the two times do not show the slot was free. Without an observed release, an
+observed later acquire is not reported as reuse. An acquire that overlaps the
+action's hold is not reported as a conflict; that is a known limit of the kit.

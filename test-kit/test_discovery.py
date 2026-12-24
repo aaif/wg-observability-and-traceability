@@ -67,6 +67,16 @@ class Discovery(unittest.TestCase):
         self.assertIn("contributions/review-probe", result.stderr)
         self.assertNotIn("ok  ", result.stdout)
 
+    def test_basis_with_nested_checks_is_refused(self) -> None:
+        path = self.kit / "cases" / SEED_CASE / "basis.json"
+        basis = json.loads(path.read_text())
+        basis["checks"] = [["effect_correlation"]]
+        path.write_text(json.dumps(basis))
+        result = run(self.kit)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn(f"{SEED_CASE} has no usable basis.json", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_mapping_only_contribution_is_allowed(self) -> None:
         (self.kit / "contributions" / "some-sdk").mkdir(parents=True)
         (self.kit / "contributions" / "some-sdk" / "mapping.md").write_text("# Source mapping\n")
