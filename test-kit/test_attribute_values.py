@@ -6,6 +6,7 @@ Run: python3 test-kit/test_attribute_values.py
 
 from __future__ import annotations
 
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -34,6 +35,17 @@ class AttributeValues(unittest.TestCase):
     def test_double(self) -> None:
         self.assertEqual(_value(attr({"doubleValue": 0.321})), 0.321)
         self.assertIs(type(_value(attr({"doubleValue": 2}))), float)
+
+    def test_double_written_as_a_string(self) -> None:
+        # OTLP/JSON writes NaN and the infinities as strings; they must come back as floats.
+        nan = _value(attr({"doubleValue": "NaN"}))
+        self.assertIs(type(nan), float)
+        self.assertTrue(math.isnan(nan))
+        for text, expected in (("Infinity", math.inf), ("-Infinity", -math.inf)):
+            with self.subTest(text=text):
+                got = _value(attr({"doubleValue": text}))
+                self.assertIs(type(got), float)
+                self.assertEqual(got, expected)
 
     def test_array_of_strings(self) -> None:
         self.assertEqual(_value(attr(array({"stringValue": "a"}, {"stringValue": "b"}))),
