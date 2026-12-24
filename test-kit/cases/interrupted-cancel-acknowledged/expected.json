@@ -1,0 +1,7 @@
+{
+  "action": "P1",
+  "cancellation": "acknowledged",
+  "slot_release": "unconfirmed",
+  "released_slots": null,
+  "slot_reused_by": null
+}
