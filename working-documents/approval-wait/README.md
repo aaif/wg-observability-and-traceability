@@ -1,5 +1,8 @@
 # Approval wait: a live reader before the turn's span is exported (#84)
 
+**Status:** Worked example for WG review, contribution to [issue #84](https://github.com/aaif/wg-observability-and-traceability/issues/84)
+**Last updated:** 2026-12-25
+
 A worked example for [#84](https://github.com/aaif/wg-observability-and-traceability/issues/84): an independent reader that sees only exported telemetry reports "waiting for approval" while the turn is still open. It then updates its view as later evidence arrives. Everything uses the stock OpenTelemetry Python SDK (1.39.1); there is no new transport and no second model.
 
 ## The fixture
@@ -61,6 +64,7 @@ Expected answers are in `expected/`, one file per outcome:
 - Every record delivered three times, in shuffled order, gives the same answer as one clean delivery (1 attempt, not 3).
 - A feed cut off after the waiting record leaves T2 open and P1 waiting, not complete.
 - A missing receipt leaves creation unconfirmed.
+- A receipt that arrives after the live reader has exited (mattheliu's test): the live read ends at T2's completion and reports creation unconfirmed; a later read reports it confirmed, and the same receipt delivered again still gives 1 attempt.
 
 ```sh
 uv sync
@@ -73,6 +77,15 @@ uv run python -m unittest test_fixture -v
 2. **`Logger.emit` leaves `timestamp` unset** unless the caller passes one, and fills in only `observed_timestamp`. A reader that orders by event time must fall back to `observed_timestamp`, or instrumentation must set `timestamp`.
 3. **Log records have no identity of their own.** Spans have a span id, but a redelivered log record can't be told apart from a second, identical event. The fixture adds `fixture.record.id`. Without something like it, "duplicate records don't create extra actions" can't be checked.
 4. **There is no shared name for the proposed action.** The approval, the tool span and the receipt are tied together only by the fixture's `fixture.action.id`. A denied action has no tool span at all, so the approval record is the only place its identity lives (the P1 example in #41).
+
+## What the telemetry can't show
+
+The fixture separates two things a reader can observe:
+
+- **Execution state:** P1 waiting, approved or denied, and whether T2 is still open.
+- **Evidence:** whether the receipt was there when the reader looked. A live read can end before it arrives, so `unconfirmed` means "not seen yet", and a later read can change it.
+
+It doesn't show a third, which gouda11-11 raised on #84. That a waiting record was visible to a reader doesn't show that the person who has to approve saw it, had the authority, or had time to act. Who reconciles an outcome that stays unconfirmed is also outside what these records can say.
 
 ## On the decision #84 asks for
 
