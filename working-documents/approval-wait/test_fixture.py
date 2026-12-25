@@ -65,6 +65,32 @@ class ApprovalWait(unittest.TestCase):
         random.Random(84).shuffle(noisy)  # every record three times, in arrival order unrelated to time
         self.assertEqual(conclude(noisy), EXPECTED["approved"])
 
+    def test_receipt_delivered_after_follow_exits(self):
+        out = self.tmp / "late-receipt"
+        self.assertEqual(conclude(run(out)), EXPECTED["approved"])
+
+        # Hold back just the receipt. T2 and the create_ticket span are already visible.
+        logs = out / "logs.jsonl"
+        lines = logs.read_bytes().splitlines(keepends=True)
+        receipts = [line for line in lines if json.loads(line)["event_name"] == "ticket.receipt"]
+        self.assertEqual(len(receipts), 1)
+        lines.remove(receipts[0])
+        logs.write_bytes(b"".join(lines))
+
+        def reader(*args):
+            cmd = [sys.executable, str(HERE / "reader.py"), str(out), *args]
+            return json.loads(subprocess.check_output(cmd, timeout=10))["conclusions"]
+
+        # The process must exit on T2 completion before its own timeout.
+        self.assertEqual(reader("--follow", "--timeout", "60"), EXPECTED["no-receipt"])
+        self.assertEqual(reader(), EXPECTED["no-receipt"])
+
+        for delivery in ("late", "duplicate"):
+            with self.subTest(delivery=delivery):
+                with logs.open("ab") as stream:
+                    stream.write(receipts[0])
+                self.assertEqual(reader(), EXPECTED["approved"])
+
     def test_an_interrupted_feed_is_not_completion(self):
         rows = run(self.tmp / "cut")
         # The feed stops after the waiting record: no decision, no receipt, no T2 spans.
