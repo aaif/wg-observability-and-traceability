@@ -85,7 +85,9 @@ The fixture separates two things a reader can observe:
 - **Execution state:** P1 waiting, approved or denied, and whether T2 is still open.
 - **Evidence:** whether the receipt was there when the reader looked. A live read can end before it arrives, so `unconfirmed` means "not seen yet", and a later read can change it.
 
-It doesn't show a third, which gouda11-11 raised on #84. That a waiting record was visible to a reader doesn't show that the person who has to approve saw it, had the authority, or had time to act. Who reconciles an outcome that stays unconfirmed is also outside what these records can say.
+It doesn't show a third, which gouda11-11 raised on #84. That a waiting record was visible to a reader doesn't show that the person who has to approve saw it, had the authority, or had time to act.
+
+**Who follows up?** If the reader reports one attempt but ticket creation is still `unconfirmed`, the missing receipt alone doesn't justify a retry. The deploying organization should name a team to investigate, identify independent evidence it can check (such as a ticket service record linked to this specific request), and specify who can authorize a retry or escalation and what evidence closes the case. Without an owner, the reader can be right and the ticket may still go unchecked.
 
 ## On the decision #84 asks for
 
