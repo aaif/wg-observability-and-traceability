@@ -1,0 +1,16 @@
+{
+  "id": "approval-waiting",
+  "source": {
+    "type": "command",
+    "run": "tail -n +1 -F out/live/logs.jsonl 2>/dev/null"
+  },
+  "when": {
+    "data.event_name": {
+      "eq": "agent.approval.waiting"
+    }
+  },
+  "do": {
+    "type": "notify",
+    "title": "Agent waiting for approval"
+  }
+}
