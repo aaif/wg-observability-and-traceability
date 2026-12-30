@@ -14,6 +14,9 @@ same conclusions. The rules:
   exported; until then it is "open", whatever else has or hasn't arrived.
 - An approved, executed action is "created" only with the ticket service's
   receipt; without one it is "unconfirmed".
+- Two different decisions for one action are not resolved by time or arrival
+  order: the action is "conflicting_decisions" with both listed, and its
+  attempts and creation are still reported.
 """
 
 import argparse
@@ -62,13 +65,21 @@ def conclude(rows):
             act["state"] = "waiting_for_approval"
             act["observed_by"] = a["fixture.observer"]
         elif r["event_name"] == "agent.approval.decided":
-            act["state"] = a["fixture.decision"]
+            act.setdefault("decisions", set()).add(a["fixture.decision"])
         elif r["event_name"] == "ticket.receipt":
             act["receipt"] = a["fixture.ticket.id"]
     for act_id, act in actions.items():
+        decisions = sorted(act.pop("decisions", ()))
+        if len(decisions) == 1:
+            act["state"] = decisions[0]
+        elif decisions:
+            # Nothing in the records says which decision the execution followed, so no
+            # winner is picked; both stay visible and the observed facts below still hold.
+            act["state"] = "conflicting_decisions"
+            act["decisions"] = decisions
         attempts = [s for s in spans.values() if s["attributes"].get("fixture.action.id") == act_id]
         act["attempts"] = len(attempts)
-        if act["state"] == "approved" and attempts:
+        if act["state"] in ("approved", "conflicting_decisions") and attempts:
             act["creation"] = "confirmed" if "receipt" in act else "unconfirmed"
         elif act["state"] == "denied":
             act["creation"] = "not_attempted"

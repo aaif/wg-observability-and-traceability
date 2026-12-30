@@ -91,6 +91,25 @@ class ApprovalWait(unittest.TestCase):
                     stream.write(receipts[0])
                 self.assertEqual(reader(), EXPECTED["approved"])
 
+    def test_conflicting_decisions_stay_unresolved_in_either_order(self):
+        # A denial with its own record id and the same observed time as the approval.
+        for name, args, creation in [("conflict", [], "confirmed"), ("conflict-no-receipt", ["--no-receipt"], "unconfirmed")]:
+            with self.subTest(name):
+                rows = run(self.tmp / name, *args)
+                approval = next(r for r in rows if r.get("event_name") == "agent.approval.decided")
+                denial = json.loads(json.dumps(approval))
+                denial["attributes"]["fixture.record.id"] = uuid.uuid4().hex
+                denial["attributes"]["fixture.decision"] = "denied"
+                i = rows.index(approval)
+                orders = [rows[: i + 1] + [denial] + rows[i + 1 :], rows[:i] + [denial] + rows[i:]]
+                first, second = (conclude(o) for o in orders)
+                self.assertEqual(first, second)  # neither arrival order nor a timestamp picks a winner
+                p1 = first["actions"]["P1"]
+                self.assertEqual(p1["state"], "conflicting_decisions")
+                self.assertEqual(p1["decisions"], ["approved", "denied"])
+                self.assertEqual(p1["attempts"], 1)
+                self.assertEqual(p1["creation"], creation)
+
     def test_an_interrupted_feed_is_not_completion(self):
         rows = run(self.tmp / "cut")
         # The feed stops after the waiting record: no decision, no receipt, no T2 spans.

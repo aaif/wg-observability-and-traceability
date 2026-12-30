@@ -33,6 +33,7 @@ Both exporters write JSON lines with an `exported_at` time, standing in for a ba
 - Records are ordered by when they happened, not when they arrived, so a late record can't move an action backwards.
 - A turn is complete only when its span has been exported. Silence, or a feed that stops, leaves it open.
 - An approved action that ran is `confirmed` only with the ticket service's receipt. Without one it is `unconfirmed`.
+- Two different decisions for one action (anxkhn's and mattheliu's case) aren't settled by time or by arrival order. The action is `conflicting_decisions` with both decisions listed, and its attempts and creation are still reported: a receipt still confirms creation, but it doesn't say which decision the run followed.
 
 `fourtheye-listener.json` is a second reader with no code: a [fourtheye](https://github.com/akshit9162/fourtheye) listener that tails the log export and fires only on `agent.approval.waiting`.
 
@@ -65,6 +66,7 @@ Expected answers are in `expected/`, one file per outcome:
 - A feed cut off after the waiting record leaves T2 open and P1 waiting, not complete.
 - A missing receipt leaves creation unconfirmed.
 - A receipt that arrives after the live reader has exited (mattheliu's test): the live read ends at T2's completion and reports creation unconfirmed; a later read reports it confirmed, and the same receipt delivered again still gives 1 attempt.
+- An approval and a denial with the same observed time, in both orders, with and without a receipt (anxkhn's and mattheliu's case): both orders give the same answer, `conflicting_decisions` with both listed, 1 attempt, and creation `confirmed` or `unconfirmed` from the receipt alone.
 
 ```sh
 uv sync
