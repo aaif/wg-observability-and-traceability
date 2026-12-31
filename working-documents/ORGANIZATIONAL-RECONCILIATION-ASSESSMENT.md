@@ -262,6 +262,17 @@ The assessment record may include:
 Each determination should be attributable to its supporting
 evidence and assessed within its stated scope.
 
+## 5. Suggested assessment record
+
+Existing assessment record...
+
+### Illustrative example: Established retry authority with
+indeterminate attempt-specific approval
+
+New example...
+
+## 6. Relationship with technical observability
+
 ## 6. Relationship with technical observability
 
 This assessment does not replace execution traces,
