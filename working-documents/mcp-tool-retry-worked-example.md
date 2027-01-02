@@ -22,7 +22,7 @@ The model sees one tool call and one successful result.
 | Layer | Count here | Identified by |
 | :-- | :-- | :-- |
 | Logical tool call (what the model asked for) | 1 | `gen_ai.tool.call.id`, when the model or provider supplies one |
-| MCP request | 2 | `jsonrpc.request.id` (`7`, then `8`) |
+| MCP request | 2 | `jsonrpc.request.id` (`"7"`, then `"8"`) |
 | HTTP request | 2 | one HTTP client span each |
 
 The logical call is one `execute_tool` span because that span [covers the operation as the caller sees it, including automatic retries](https://github.com/open-telemetry/semantic-conventions-genai/blob/753c589d59b8e5d3224059f5579ed4d460d3da5d/docs/gen-ai/registry/spans/gen_ai.execute_tool.md).
@@ -67,8 +67,8 @@ Both diagrams omit HTTP server spans. They also assume request `7` left no serve
 | :-- | :-- | :-- | :-- |
 | `execute_tool lookup_status` | A and B | Unset | `gen_ai.operation.name=execute_tool`, `gen_ai.tool.name=lookup_status`, `gen_ai.tool.call.id` if supplied. No `error.type`, because the operation succeeded |
 | Same span, added MCP fields | A | Unset | `mcp.method.name=tools/call`, `mcp.protocol.version=2026-07-28`, `network.transport=tcp`, `network.protocol.name=http`. For `jsonrpc.request.id`, see the gap below |
-| `tools/call lookup_status`, request 7 | B | Error | `mcp.method.name=tools/call`, `gen_ai.operation.name=execute_tool`, `gen_ai.tool.name=lookup_status`, `jsonrpc.request.id=7`, `error.type=timeout` |
-| `tools/call lookup_status`, request 8 | B | Unset | As above, with `jsonrpc.request.id=8` and no `error.type` |
+| `tools/call lookup_status`, request 7 | B | Error | `mcp.method.name=tools/call`, `gen_ai.operation.name=execute_tool`, `gen_ai.tool.name=lookup_status`, `jsonrpc.request.id="7"`, `error.type=timeout` |
+| `tools/call lookup_status`, request 8 | B | Unset | As above, with `jsonrpc.request.id="8"` and no `error.type` |
 | `POST`, request 7 | A and B | Error | `http.request.method=POST`, `error.type=timeout`. No `http.response.status_code`, because no response arrived |
 | `POST`, request 8 | A and B | Unset | `http.request.method=POST`, `http.response.status_code=200` |
 
@@ -98,5 +98,3 @@ A client timeout means the outcome of request `7` is unknown. It does not mean t
 1. **Attempts can disappear in Shape A.** `jsonrpc.request.id` holds one value, but two requests were sent, and the conventions do not say which ID to record. The failed attempt shows only as an HTTP span. Over stdio there is no HTTP span, so the client side of the trace may not show it at all.
 2. **Nothing marks the second request as a retry in Shape B.** The two MCP spans share a parent, and the link between them is inferred from order. This document does not propose an attribute for it.
 3. **Whether the MCP span is a kind of `execute_tool` span** is open in [semantic-conventions-genai#509](https://github.com/open-telemetry/semantic-conventions-genai/issues/509). Its answer could change which shape is preferred. In Shape B, all three client-side tool spans carry `gen_ai.operation.name=execute_tool`, so counting spans by that attribute gives three for one logical call.
-
-Review question: should Part A show both shapes, or choose one as the default and note the other?
