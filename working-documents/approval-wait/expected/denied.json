@@ -1,0 +1,2 @@
+{"turns": {"T1": "complete", "T2": "complete"},
+ "actions": {"P1": {"turn": "T2", "state": "denied", "observed_by": "agent-runtime", "attempts": 0, "creation": "not_attempted"}}}
