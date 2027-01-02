@@ -1,0 +1,130 @@
+{
+  "agent_runtime": {
+    "result": "1042: shipped",
+    "requests_received_by_server": 2,
+    "spans": [
+      {
+        "span": "s1",
+        "parent": null,
+        "name": "execute_tool lookup_status",
+        "kind": "INTERNAL",
+        "status": "UNSET",
+        "attributes": {},
+        "exceptions": []
+      },
+      {
+        "span": "s2",
+        "parent": "s1",
+        "name": "MCP send tools/call lookup_status",
+        "kind": "CLIENT",
+        "status": "ERROR",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "jsonrpc.request.id": "1"
+        },
+        "exceptions": [
+          "TimeoutError"
+        ]
+      },
+      {
+        "span": "s3",
+        "parent": "s2",
+        "name": "tools/call lookup_status",
+        "kind": "SERVER",
+        "status": "UNSET",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2026-07-28",
+          "jsonrpc.request.id": "1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "lookup_status"
+        },
+        "exceptions": []
+      },
+      {
+        "span": "s4",
+        "parent": "s1",
+        "name": "MCP send tools/call lookup_status",
+        "kind": "CLIENT",
+        "status": "UNSET",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "jsonrpc.request.id": "2"
+        },
+        "exceptions": []
+      },
+      {
+        "span": "s5",
+        "parent": "s4",
+        "name": "tools/call lookup_status",
+        "kind": "SERVER",
+        "status": "UNSET",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2026-07-28",
+          "jsonrpc.request.id": "2",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "lookup_status"
+        },
+        "exceptions": []
+      }
+    ]
+  },
+  "client_middleware": {
+    "result": "1042: shipped",
+    "requests_received_by_server": 2,
+    "spans": [
+      {
+        "span": "s1",
+        "parent": null,
+        "name": "execute_tool lookup_status",
+        "kind": "INTERNAL",
+        "status": "UNSET",
+        "attributes": {},
+        "exceptions": []
+      },
+      {
+        "span": "s2",
+        "parent": "s1",
+        "name": "MCP send tools/call lookup_status",
+        "kind": "CLIENT",
+        "status": "UNSET",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "jsonrpc.request.id": "2"
+        },
+        "exceptions": []
+      },
+      {
+        "span": "s3",
+        "parent": "s2",
+        "name": "tools/call lookup_status",
+        "kind": "SERVER",
+        "status": "UNSET",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2026-07-28",
+          "jsonrpc.request.id": "1",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "lookup_status"
+        },
+        "exceptions": []
+      },
+      {
+        "span": "s4",
+        "parent": "s2",
+        "name": "tools/call lookup_status",
+        "kind": "SERVER",
+        "status": "UNSET",
+        "attributes": {
+          "mcp.method.name": "tools/call",
+          "mcp.protocol.version": "2026-07-28",
+          "jsonrpc.request.id": "2",
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": "lookup_status"
+        },
+        "exceptions": []
+      }
+    ]
+  }
+}
