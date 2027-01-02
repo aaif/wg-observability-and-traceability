@@ -80,6 +80,8 @@ uv run python -m unittest test_fixture -v
 3. **Log records have no identity of their own.** Spans have a span id, but a redelivered log record can't be told apart from a second, identical event. The fixture adds `fixture.record.id`. Without something like it, "duplicate records don't create extra actions" can't be checked.
 4. **There is no shared name for the proposed action.** The approval, the tool span and the receipt are tied together only by the fixture's `fixture.action.id`. A denied action has no tool span at all, so the approval record is the only place its identity lives (the P1 example in #41).
 
+   An open OpenTelemetry proposal, [semantic-conventions-genai#844](https://github.com/open-telemetry/semantic-conventions-genai/pull/844), would cover part of this: one event per authorization decision, with an id that the tool span also carries. It defines approved and denied but not waiting, so the waiting record here stays an extension, and it doesn't link the receipt.
+
 ## What the telemetry can't show
 
 The fixture separates two things a reader can observe:
